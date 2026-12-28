@@ -12,7 +12,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Unpack helper.zip
-        run: unzip -o helper.zip -d .
+        run: |
+          mkdir -p /tmp/helper_src
+          unzip -o helper.zip -d /tmp/helper_src
+          cp -rn /tmp/helper_src/* . || true
+          if [ -f src/main/java/t/h/Solver.java ]; then
+            echo "Keeping repo Solver.java"
+          fi
+
 
       - uses: actions/setup-java@v4
         with:
