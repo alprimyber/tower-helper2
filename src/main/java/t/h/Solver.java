@@ -15,6 +15,11 @@ public final class Solver {
     private boolean forceRecalc = false;
 
     public static final class Result {
+        public final boolean safe;
+        public final int start;
+        public final int land;
+        public final int taps;
+
         public final int bestX;
         public final int bestY;
         public final int supportLeft;
@@ -22,7 +27,22 @@ public final class Solver {
         public final double score;
         public final int[] contour;
 
-        public Result(int bestX, int bestY, int supportLeft, int supportRight, double score, int[] contour) {
+        public Result(
+                boolean safe,
+                int start,
+                int land,
+                int taps,
+                int bestX,
+                int bestY,
+                int supportLeft,
+                int supportRight,
+                double score,
+                int[] contour
+        ) {
+            this.safe = safe;
+            this.start = start;
+            this.land = land;
+            this.taps = taps;
             this.bestX = bestX;
             this.bestY = bestY;
             this.supportLeft = supportLeft;
@@ -52,9 +72,9 @@ public final class Solver {
         long now = System.currentTimeMillis();
         if (contour == null || contour.length == 0) {
             if (lastContour != null && lastContour.length > 0) {
-                return fallbackResult(lastContour, pieceWidth, pieceHeight, lastBestScore);
+                return fallbackResult(lastContour, pieceWidth, pieceHeight, lastBestScore, false);
             }
-            return new Result(0, 0, 0, 0, 0.0, new int[0]);
+            return new Result(false, 0, 0, 0, 0, 0, 0, 0, 0.0, new int[0]);
         }
 
         int n = contour.length;
@@ -111,9 +131,8 @@ public final class Solver {
             }
         }
 
-        // Фолбэк для высокой башни или сложного рельефа: не возвращаем пустоту
         if (bestScore == Double.NEGATIVE_INFINITY) {
-            return fallbackResult(contour, w, pieceHeight, lastBestScore);
+            return fallbackResult(contour, w, pieceHeight, lastBestScore, false);
         }
 
         boolean pieceSwitched = forceRecalc || (lastContour != null && lastContour.length != n);
@@ -131,10 +150,26 @@ public final class Solver {
 
         lastContour = outContour;
         int dropY = Math.max(0, contour[bestIdx] - pieceHeight);
-        return new Result(bestIdx, dropY, bestSupportLeft, bestSupportRight, bestScore, outContour);
+        int start = Math.max(0, bestSupportLeft);
+        int land = Math.min(n - 1, bestSupportRight);
+        int taps = Math.max(1, Math.min(4, (land - start) / Math.max(1, w / 2)));
+        boolean safe = bestScore > 0.45 && (land - start) >= Math.max(2, w / 2);
+
+        return new Result(
+                safe,
+                start,
+                land,
+                taps,
+                bestIdx,
+                dropY,
+                bestSupportLeft,
+                bestSupportRight,
+                bestScore,
+                outContour
+        );
     }
 
-    private Result fallbackResult(int[] contour, int w, int pieceHeight, double prevScore) {
+    private Result fallbackResult(int[] contour, int w, int pieceHeight, double prevScore, boolean safe) {
         int n = contour.length;
         int bestIdx = n / 2;
         int bestVal = Integer.MAX_VALUE;
@@ -147,8 +182,9 @@ public final class Solver {
         int left = Math.max(0, bestIdx - w / 2);
         int right = Math.min(n - 1, bestIdx + w / 2);
         int dropY = Math.max(0, bestVal - pieceHeight);
+        int taps = Math.max(1, (right - left) / Math.max(1, w / 2));
         int[] copy = Arrays.copyOf(contour, n);
-        return new Result(bestIdx, dropY, left, right, prevScore, copy);
+        return new Result(safe, left, right, taps, bestIdx, dropY, left, right, prevScore, copy);
     }
 
     private int[] blendContour(int[] prev, int[] curr) {
